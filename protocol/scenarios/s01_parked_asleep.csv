@@ -1,0 +1,5 @@
+# carnav-scenario proto=1.0
+t_s,mode,bus_fps,v12_mV,bus_err,uds,ble,SPEED,SOC_DISPLAY,HV_VOLTAGE,HV_CURRENT,HV_POWER,CHARGE_STATE,DRIVE_STATE,CHARGE_POWER,expect_state
+0,step,0,12450,0,ok,up,0,64.0,380.0,0,0,0,0,0,LISTEN_ONLY_ASLEEP
+660,step,0,12450,0,ok,up,0,64.0,380.0,0,0,0,0,0,ADAPTER_SLEEP
+3600,step,0,12450,0,ok,up,0,64.0,380.0,0,0,0,0,0,ADAPTER_SLEEP

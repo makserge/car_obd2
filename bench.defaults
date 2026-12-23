@@ -1,0 +1,2 @@
+# BENCH ONLY: USB power on the table. Use as an extra defaults file: sdkconfig.defaults;sdkconfig.defaults.web;car.defaults;bench.defaults
+CONFIG_CARNAV_BENCH_USB_POWER=y

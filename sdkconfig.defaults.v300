@@ -1,0 +1,66 @@
+# CarNav adapter, ESP32-S3. Applied by "idf.py set-target esp32s3" on a fresh sdkconfig.
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# OTA (OTA_DESIGN.md): factory + ota_0 + ota_1 + otadata (partitions.csv), app rollback in the bootloader. A new image boots
+# PENDING_VERIFY and is confirmed by its self-test; any reset before that rolls back. The bootloader itself is never updated
+# over the air (flash it by USB cable once, README_BUILD.md). No eFuse anti-rollback (irreversible): the floor is in NVS.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x8000
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# Bluetooth: NimBLE host only, Secure Connections only, no legacy pairing
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_BLUEDROID_ENABLED=n
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+# ONE bond (MED-6). The NimBLE 1.x nvs store (IDF 5.5.5 ble_store_nvs.c:697) trips a GCC 14 -Werror=array-bounds false
+# positive with a 1-entry array: the top-level CMakeLists adds -Wno-error=array-bounds to the bt component only.
+CONFIG_BT_NIMBLE_MAX_BONDS=1
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+CONFIG_BT_NIMBLE_SM_LEGACY=n
+CONFIG_BT_NIMBLE_SM_SC=y
+# 0 here: in SC-only mode every secured attribute demands an AUTHENTICATED link, which Just Works can never be. ble_gatt sets
+# the runtime flag itself (sm_sc_only = 1 in PASSKEY mode); legacy pairing is not compiled in either way.
+CONFIG_BT_NIMBLE_SM_SC_ONLY=0
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
+# The adapter must see a failed link (a swallowed 0x3E leaves a stale connection handle): no controller-level re-attempt
+# CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT is not set
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=6144
+# no Wi-Fi unless CONFIG_CARNAV_WEB_UI=y (off by default, main/Kconfig.projbuild): then only the bonded-phone-triggered SoftAP window
+# exists and esp_http_server needs room for a browser's request headers (inert while the option is off: no web component is linked):
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=256
+# watchdogs and brownout (spec 4.7): task WDT 5 s, brownout detector on
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
+# round-3 M3: a task watchdog timeout must RESET the chip (the IDF default is n: it only prints "Task watchdog got triggered").
+# Without it a hung owner task never reaches the self-test deadline, never rolls a PENDING_VERIFY image back and keeps the car
+# battery loaded. The panic handler must reboot (not halt), and both idle tasks are watched so a spinning high-priority task is seen.
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y
+# the rollback timer (main/ota_glue.c wd_cb) runs in the esp_timer task and writes otadata: a little more stack than the 3584 default
+CONFIG_ESP_TIMER_TASK_STACK_SIZE=4096
+CONFIG_ESP_BROWNOUT_DET=y
+CONFIG_ESP_INT_WDT=y
+# TWAI ISR may stay in flash-cached code: the controller is driven from the owner task only
+CONFIG_FREERTOS_HZ=1000
+# HIGH-1: a quiet, fast timer-wake boot. Bootloader logs warnings only, the app logs warnings only until app_main
+# raises the level after the wake fast path; no image validation on a deep-sleep wake.
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
+CONFIG_CARNAV_V12_DIV_X1000=5649
+CONFIG_CARNAV_V12_ADC_CHANNEL=6
+CONFIG_CARNAV_BOARD_WICAN_S3_V300=y
+CONFIG_CARNAV_MOCK_CAN=n
+# CONFIG_CARNAV_PINS_OWNER_ACCEPTED is not set
+# CARNAV_PINS_VERIFIED recorded 2026-12-02: see board_config.h / CORE_TX_PLAN.md
+CONFIG_CARNAV_PINS_VERIFIED=y

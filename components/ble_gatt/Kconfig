@@ -1,0 +1,69 @@
+menu "CarNav BLE"
+
+    choice CARNAV_PAIRING_MODE
+        prompt "Pairing method (LE Secure Connections)"
+        default CARNAV_PAIRING_JUST_WORKS
+        help
+            The adapter has no button and no display. Pairing is AUTOMATIC: after every power-on reset, while no
+            bond exists, a window opens (CARNAV_PAIRING_WINDOW_S). The first phone that completes LE Secure
+            Connections pairing becomes the single bond and the window closes at once. With a bond the window never
+            opens by itself. To pair a new phone: unplug and replug the adapter three times in a row, each plug-in
+            shorter than 60 s of uptime (the unpowered time between them is not measured).
+
+        config CARNAV_PAIRING_JUST_WORKS
+            bool "LESC Just Works (encrypted + bonded, NO man-in-the-middle protection)"
+            help
+                No user interaction. Just Works gives an encrypted link but cannot tell the phone from an attacker
+                who is present during the pairing window (a MITM there can become the bond). The exposure is limited
+                to the 10 minutes after plugging in while no bond exists, and the first bond locks everyone else
+                out. Choose PASSKEY if that is not acceptable.
+
+        config CARNAV_PAIRING_PASSKEY
+            bool "LESC passkey entry (MITM protected, passkey from the serial log)"
+            help
+                A random 6-digit passkey per board is created at the first need and stored in NVS (use NVS
+                encryption for production). It is printed on the serial console ONLY while the pairing window is open
+                and no bond exists; the phone asks the user to type it. It is not shown in Device Info (that
+                characteristic cannot be read before pairing).
+    endchoice
+
+    config CARNAV_BLE_BENCH_STATIC_PASSKEY
+        bool "BENCH ONLY: use a fixed, public passkey instead of the per-board random one"
+        depends on CARNAV_PAIRING_PASSKEY
+        default n
+        help
+            A fixed passkey is public knowledge once it is in the source. Leave this OFF for any real use.
+
+    config CARNAV_BLE_BENCH_PASSKEY
+        int "BENCH ONLY: fixed passkey (6 digits)"
+        depends on CARNAV_BLE_BENCH_STATIC_PASSKEY
+        default 123456
+        range 0 999999
+
+    config CARNAV_BLE_PAIRING_WINDOW_S
+        int "Pairing window after a power-on reset without a bond (seconds)"
+        default 600
+        range 30 3600
+        help
+            0 is not offered on purpose: a build that can never pair is useless. Default 10 minutes.
+
+    config CARNAV_BLE_REPLACE_WAKE_S
+        int "Replace window after a car wake with a bond (seconds, 0 = off)"
+        default 180
+        range 0 3600
+        help
+            2026-12-09d. With a bond, a new central that completes pairing may take the bond over (the old bond is deleted only after the
+            new pairing succeeded) during (a) CARNAV_BLE_PAIRING_WINDOW_S after a power-on reset and (b) this many seconds after a car wake
+            (a timer-wake boot after a physical RISE of V12 to >= 14.0 V, a CAN wake from deep sleep, or at run time a V12 rise from low to >= 14.0 V that
+            stays 5 s; a locked car rests at 13.2 V and opens nothing). It closes as soon as the current owner
+            connects. 0 switches trigger (b) off, trigger (a) stays.
+
+    config CARNAV_BLE_USE_ACCEPT_LIST
+        bool "Advertise with an accept list (only the bonded phone may connect)"
+        default y
+        help
+            With a bond, advertising uses the controller accept list holding the bonded identity address. If an
+            Android phone with a resolvable private address cannot reconnect on the bench, switch this off: every
+            other defence (bond identity check at encryption, 1 s guard, store-full refusal) stays active.
+
+endmenu

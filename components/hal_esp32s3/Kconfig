@@ -1,0 +1,140 @@
+menu "CarNav hardware layer"
+
+    choice CARNAV_BOARD_PROFILE
+        prompt "CarNav board profile"
+        default CARNAV_BOARD_WICAN_S3_V300
+        help
+            All profiles are UNVERIFIED against the owner's board (see board_config.h and PIN_VERIFICATION.md).
+
+        config CARNAV_BOARD_WICAN_S3_V300
+            bool "WiCAN S3 v3.00 (owner board per the supplied fork, unverified, no standby pin)"
+        config CARNAV_BOARD_WICAN_C3
+            bool "WiCAN C3 clone assignments on an S3 (legacy guess, unverified)"
+        config CARNAV_BOARD_WICAN_PRO_S3
+            bool "WiCAN Pro S3 assignments (unverified, no 12 V pin known)"
+    endchoice
+
+    config CARNAV_PINS_OWNER_ACCEPTED
+        bool "OWNER-ACCEPTED unverified pins (car test only: listen-only, no OTA window)"
+        default n
+        help
+            The owner accepts that the CAN pins and the TXD pull-up are NOT bench-verified. Use only with
+            CARNAV_PINS_VERIFIED off. The boot banner then reads OWNER-ACCEPTED, and the OTA window is never opened.
+
+    config CARNAV_PINS_VERIFIED
+        bool "Pin map verified against the schematic and the bench (REQUIRED for real mode)"
+        default n
+        help
+            While this is off, any build with the mock CAN source OFF (real TWAI driver) fails with
+            "pins not verified against the schematic: set CARNAV_PINS_VERIFIED after the bench test".
+            Mock builds are not affected. Set it only after every step of PIN_VERIFICATION.md passed.
+
+    config CARNAV_V12_ADC_CHANNEL
+        int "12 V sense ADC1 channel (PRO_S3 profile, -1 = unknown)"
+        depends on CARNAV_BOARD_WICAN_PRO_S3
+        default -1
+
+    config CARNAV_V12_DIV_X1000
+        int "12 V divider ratio x 1000 (PRO_S3 profile)"
+        depends on CARNAV_BOARD_WICAN_PRO_S3
+        default 7250
+
+    config CARNAV_CAN_BITRATE
+        int "CAN bit rate (bit/s)"
+        default 500000
+        help
+            Spec default 500 kbit/s. Wrong bit rates are detected passively (bitrate confirmation: 100
+            error-free frames) before the TX gate may open.
+
+    choice CARNAV_WAKE_MODE
+        prompt "Deep sleep wake mechanism"
+        default CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        help
+            WiCAN-class boards wake only on battery voltage. PROTOCOL DEVIATION to review: spec 4.6 assumes
+            a transceiver wake output.
+
+        config CARNAV_WAKE_TIMER_VOLTAGE_POLL
+            bool "Timer wake + 12 V poll fast path (no wake pin needed)"
+            help
+                Every period the chip wakes, runs the FAST PATH (clock and ADC only: no NVS, no BLE, no logging),
+                reads the 12 V ADC with plausibility checks and goes straight back to sleep unless the voltage
+                stays above the wake threshold for the confirm time. Only then does the full boot continue.
+                CAN activity is not a wake source. Expected average current: see README ("Sleep current").
+
+        config CARNAV_WAKE_TRANSCEIVER_RXD
+            bool "Transceiver RXD / bus wake pin (RTC GPIO)"
+            help
+                Wake on a level change of BOARD_WAKE_GPIO plus the 4 h timer for the V12 check. Needs
+                BOARD_WAKE_GPIO >= 0, otherwise the build fails.
+    endchoice
+
+    config CARNAV_WAKE_POLL_PERIOD_S
+        int "Poll wake period (s)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 10
+        range 2 60
+        help
+            Deep-sleep period between two fast-path voltage checks. Longer = lower average current, slower
+            reaction after the car wakes. Average current is roughly I_sleep + t_fast / period * I_fast.
+
+    config CARNAV_WAKE_BACKOFF_MAX_S
+        int "Poll back-off: maximum poll period (s)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 600
+        range 10 3600
+        help
+            MED-C. After N consecutive quiet full wakes (confirmed voltage, no frame at all, no phone) the poll period
+            doubles with every further quiet wake up to this value. Reset by bus activity, a bonded phone or a V12 step.
+            Set it equal to the poll period to disable the back-off.
+
+    config CARNAV_WAKE_BACKOFF_QUIET_WAKES
+        int "Poll back-off: quiet full wakes before the period doubles (N)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 3
+        range 1 20
+
+    config CARNAV_WAKE_BACKOFF_STEP_MV
+        int "Poll back-off: V12 step that resets the back-off (mV)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 400
+        range 100 3000
+        help
+            A change of more than this between two fast-path samples (DC/DC switching on, charger appearing or removed)
+            returns the poll period to the base value.
+
+    config CARNAV_WAKE_V_MV
+        int "Wake threshold (mV at OBD pin 16)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 13000
+        help
+            Engine / DC-DC running voltage; above the resting battery voltage. TBM in the car.
+
+    config CARNAV_WAKE_HYST_MV
+        int "Wake hysteresis (mV)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 300
+        range 50 1000
+        help
+            While confirming, the voltage may dip this far below the wake threshold without restarting the check.
+
+    config CARNAV_WAKE_CONFIRM_MS
+        int "Voltage must stay above the threshold for (ms)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 200
+        range 100 1000
+
+    config CARNAV_WAKE_UV_CONFIRM_MS
+        int "Confirm time while the undervoltage guard is latched (ms)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 500
+        range 200 2000
+
+    config CARNAV_WAKE_UV_PERIOD_S
+        int "Poll period while the undervoltage guard is latched (s)"
+        depends on CARNAV_WAKE_TIMER_VOLTAGE_POLL
+        default 3600
+        help
+            Spec: "CAN wake only" while latched. Without a wake pin a slow timer wake remains. A fast path that
+            finds V12 at or above the clear level (12.6 V) for the confirm time clears the guard (MED-4).
+
+endmenu

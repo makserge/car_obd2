@@ -1,0 +1,26 @@
+# Extra defaults for a build WITH the web UI (CONFIG_CARNAV_WEB_UI=y, the default since 2026-12-03). Use it as a second defaults file:
+#   idf.py -B <dir> -DSDKCONFIG=<dir>/sdkconfig "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.web[;car.defaults]" set-target esp32s3
+#   then ONCE "idf.py -B <dir> reconfigure" (main/CMakeLists.txt reads CARNAV_WEB_UI from the sdkconfig file, which a fresh configure writes only at its end).
+# Why: the web build needs about 492 KB more than the default build and the OTA slot is 1 048 576 bytes. Measured in scratch ESP-IDF 5.5.5 builds
+# (OTA_WEB_DESIGN.md section 7): web UI only, without this file: 1 039 120 B (9.2 KB free). WITH this file: web + pin test 950 400 B (95.9 KB free), web + pin
+# test + bench 952 304 B (94.0 KB free); with block 1 alone (no silent assertions) web + pin test is 999 760 B (47.7 KB free). Since CARNAV_WEB_UI defaults
+# to y (2026-12-03) every build should use this file; a build that sets CONFIG_CARNAV_WEB_UI=n does not need it.
+#
+# (2026-12-03: the pin test is gone; the permanent web UI build is measured in OTA_WEB_DESIGN.md section 8.)
+# 1. WiFi / lwIP trims: the web build only needs an open or WPA2-PSK SoftAP with one station and a plain HTTP server.
+CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=n
+CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT=n
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+CONFIG_ESP_WIFI_DPP_SUPPORT=n
+CONFIG_ESP_WIFI_FTM_ENABLE=n
+CONFIG_ESP_WIFI_11KV_SUPPORT=n
+CONFIG_ESP_WIFI_MBO_SUPPORT=n
+CONFIG_ESP_WIFI_GCMP_SUPPORT=n
+CONFIG_ESP_WIFI_GMAC_SUPPORT=n
+CONFIG_ESP_WIFI_NVS_ENABLED=n
+CONFIG_WPA_WPS_SOFTAP_REGISTRAR=n
+CONFIG_LWIP_IPV6=n
+# 2. Silent assertions: a failed assert() still aborts (the task watchdog / panic reboot rules are unchanged) but no longer carries its file name and
+#    expression text in flash (the biggest single saving). Costs diagnosability of an assert in the field: drop this line if that matters more
+#    than the margin (then the web + pin test image keeps about 48 KB free instead of about 100 KB).
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y

@@ -1,0 +1,100 @@
+menu "CarNav application"
+
+    config CARNAV_MOCK_CAN
+        bool "Mock CAN source (scenario CSVs) instead of the real TWAI bus"
+        default y
+        help
+            Replaces ONLY the TWAI HAL and the 12 V ADC (spec 5.3). State machine, TX gate, whitelist, ISO-TP
+            run unchanged against a mock ECU. Device Info mock = 1, Status flag b4, frame flag b2, record
+            source 3. With this off, the real TWAI driver is used and NO polling happens (the real ECU / DID
+            tables are M7 work), the adapter is passive only.
+
+    config CARNAV_MOCK_SCENARIO
+        int "Mock scenario started at boot (1..11, 0 = quiet bus)"
+        depends on CARNAV_MOCK_CAN
+        default 2
+        range 0 11
+
+    config CARNAV_MOCK_SLEEP_REBOOT
+        bool "Mock: simulate deep sleep by a software restart"
+        depends on CARNAV_MOCK_CAN
+        default y
+        help
+            The mock bus cannot wake the chip. A simulated deep sleep restarts the firmware (back to BOOT with
+            the default scenario) instead of really sleeping.
+
+    config CARNAV_REAL_POLLING
+        bool "Real UDS polling (cn_poller) on the real CAN bus"
+        default n
+        depends on !CARNAV_MOCK_CAN && CARNAV_PINS_VERIFIED
+        help
+            Starts the UDS poller (components/cn_poller) in the owner task. It needs a DID table of the real car
+            (main/real_dtab.c): while that table holds TBM placeholders it is refused and nothing is polled.
+            Off (default): the real-mode build is passive only and is unchanged by this option.
+
+    config CARNAV_SILENT_BUS_V12
+        bool "Silent diagnostic bus: qualify the car by V12 (DC/DC on) instead of foreign traffic"
+        default n
+        help
+            For a car whose OBD bus carries no foreign frames until it is asked (gateway), as measured on the owner's VW ID.
+            While V12 stays at or above the DC/DC level the car counts as awake and the bus is never "quiet". RX errors still block
+            the qualification and V12 below the DC/DC-off level still stops polling. Off (default): the original traffic-based rules.
+
+    config CARNAV_GATE_22_ONLY
+        bool "Read-only gate: whitelist service 0x22 only (real polling)"
+        default y
+        depends on CARNAV_REAL_POLLING
+        help
+            Removes DiagnosticSessionControl 0x10 0x01 and TesterPresent 0x3E 0x80 from the TX gate whitelist: the only
+            request that can leave the adapter is ReadDataByIdentifier 0x22 with a DID of the table. Turn off only if a
+            table DID needs a session (not supported by the poller yet: such rows fail table validation).
+
+
+    config CARNAV_WEB_UI
+        bool "Adapter web UI over its own SoftAP (dashboard, status, switchable debug log, firmware upload)"
+        default y
+        help
+            OTA_WEB_DESIGN.md. Off: no WiFi, no HTTP server, no web code in the image. On (default since 2026-12-03): the SoftAP
+            "CarNav-XXXX" with the pages at http://192.168.4.1/; how it opens is CARNAV_WEB_PERMANENT. Every request passes the
+            Host / Origin / Referer checks (DNS rebinding, cross-site requests); the pages hold no external resource (strict CSP).
+            No CAN path, no HTTPS, no STA mode. Adds WiFi / lwIP / httpd to the image: build with sdkconfig.defaults.web (size trims)
+            and check the 1 MB OTA slot (README_BUILD.md). A fresh build directory needs one "idf.py reconfigure" after set-target.
+
+    config CARNAV_WEB_PERMANENT
+        bool "Permanent web UI: AP while the car is awake and for a park hold after it (no BLE WIFI_ON, no token)"
+        default y
+        depends on CARNAV_WEB_UI
+        help
+            Owner decision 2026-12-03 (OTA_WEB_DESIGN.md section 8). The SoftAP comes up at boot (not after a timer wake: then at the
+            next wake of the car), stays up while the car is awake (the core's car-awake state, which follows the silent-bus V12 rule
+            when CARNAV_SILENT_BUS_V12 is set, plus bus traffic / polling / V12 >= 13 V) and for CARNAV_WEB_PARK_HOLD_MIN after the
+            car was last seen awake; then AP and HTTP server go down until the car wakes again. While the AP is wanted the adapter
+            defers its quiet / requested deep sleep (ota_glue_hold_awake); V12 below 12.0 V always wins: the AP goes down at once,
+            the hold ends, and the core's undervoltage sleep is never held. The AP is OPEN by default; a WPA2 passphrase (8..63
+            printable characters) can be set on the WiFi page (NVS, namespace cn_web; empty = open again). No token, no 10 min
+            limit; BLE WIFI_ON is answered with 0x0161. The update page also takes an UNSIGNED raw application image
+            (POST /update; a .cnota is cut down to its image in the browser, its signature is not checked), refused while the car is
+            awake, the bus is active or V12 says running; the bootloader rollback stays. Off: the windowed mode (bonded phone,
+            WIFI_ON, token, 10 min, WPA2 only, signed packages only).
+
+    config CARNAV_WEB_PARK_HOLD_MIN
+        int "Permanent web UI: minutes the AP stays up after the car went to sleep"
+        default 300
+        range 0 1440
+        depends on CARNAV_WEB_PERMANENT
+        help
+            The park hold. The adapter stays awake (deep sleep deferred) for this long after the car was last seen awake, unless
+            V12 drops below 12.0 V. 0 = the AP is up only while the car is awake.
+
+    config CARNAV_BENCH_USB_POWER
+        bool "BENCH ONLY: USB power on the table (reports 12.6 V when the 12 V input is empty). NEVER in a car or release image"
+        default n
+        help
+            With only USB power the 12 V sense input reads about 0 V. The safety core then treats the supply as dead and puts the
+            adapter to sleep about 250 ms after boot (by design: in a car the adapter only stays awake with a battery or CAN traffic),
+            so the Wi-Fi access point, BLE and the serial log are gone before anyone can look. This option makes the HAL report
+            12.6 V whenever the 12 V reading is below 6 V (no battery attached), so the core stays in its normal listen-only state.
+            It hides a broken 12 V sense wire and the undervoltage protection in a car: the image carries the marker
+            BENCH-USB-POWER-V12, tools/ota_sign.py refuses to sign it, and it is not part of any defaults file except bench.defaults.
+            No CAN transmit path is touched (INV-4 unchanged).
+endmenu

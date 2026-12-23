@@ -1,0 +1,14 @@
+build/
+build_*/
+*.log
+*.bin
+*.elf
+*.map
+.pio/
+managed_components/
+dependencies.lock
+__pycache__/
+sdkconfig
+sdkconfig.old
+*.orig
+*.rej

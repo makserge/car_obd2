@@ -1,0 +1,28 @@
+# The car image (owner's VW ID.3, WiCAN S3 v300 board), 2026-12-03. Third defaults file after sdkconfig.defaults and
+# sdkconfig.defaults.web (README_BUILD.md):
+#   idf.py -B build_car "-DSDKCONFIG=build_car/sdkconfig" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.web;car.defaults" set-target esp32s3
+#   idf.py -B build_car reconfigure        (once: main/CMakeLists.txt reads CARNAV_WEB_UI / CARNAV_REAL_POLLING from the sdkconfig file)
+#   idf.py -B build_car build
+# Permanent web UI (OTA_WEB_DESIGN.md section 8): open SoftAP CarNav-XXXX while the car is awake and 300 min after it went to sleep.
+CONFIG_CARNAV_WEB_UI=y
+CONFIG_CARNAV_WEB_PERMANENT=y
+CONFIG_CARNAV_WEB_PARK_HOLD_MIN=300
+# real UDS polling (read-only gate: service 0x22 only), silent diagnostic bus: the car is qualified by V12 (DC/DC on)
+CONFIG_CARNAV_MOCK_CAN=n
+CONFIG_CARNAV_REAL_POLLING=y
+CONFIG_CARNAV_GATE_22_ONLY=y
+CONFIG_CARNAV_SILENT_BUS_V12=y
+# board and pins as in the shipped sdkconfig (CARNAV_PINS_VERIFIED recorded 2026-12-02, board_config.h)
+CONFIG_CARNAV_BOARD_WICAN_S3_V300=y
+CONFIG_CARNAV_PINS_VERIFIED=y
+CONFIG_CARNAV_PINS_OWNER_ACCEPTED=n
+CONFIG_CARNAV_CAN_BITRATE=500000
+CONFIG_CARNAV_WAKE_TIMER_VOLTAGE_POLL=y
+# BLE as shipped: Just Works pairing, accept list, 600 s pairing window
+CONFIG_CARNAV_PAIRING_JUST_WORKS=y
+CONFIG_CARNAV_BLE_USE_ACCEPT_LIST=y
+CONFIG_CARNAV_BLE_PAIRING_WINDOW_S=600
+# 2026-12-09g (owner decision, review 09f B1''): the car-wake replace window is OFF until the ID.3's V12 reaction to a web Start is measured.
+# 0 switches BOTH the timer-wake rise rule and the run-time V12 rise rule off (no latch, no sampling, no window); the power-on window (600 s)
+# and the release paths are unchanged. bench.defaults chains after this file, so the bench image has it too.
+CONFIG_CARNAV_BLE_REPLACE_WAKE_S=0

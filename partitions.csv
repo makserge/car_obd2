@@ -1,0 +1,12 @@
+# CarNav adapter partition table (ESP32-S3, 4 MB flash, CONFIG_ESPTOOLPY_FLASHSIZE_4MB). OTA_DESIGN.md section 4.
+# nvs keeps the offset and size of the former single-app table (0x9000, 24 KB): bonds, passkey and counters survive the switch.
+# factory = the image flashed by USB cable; ota_0 / ota_1 = the two OTA slots (an update always goes to the slot that is NOT
+# running); otadata (2 sectors) selects the boot slot, with app rollback (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE).
+# Slot size 1 MB = CN_OTA_SLOT_SIZE (components/cn_ota/include/cn_ota.h); scripts/check_ota.sh checks both agree.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+otadata,  data, ota,     0xf000,   0x2000,
+phy_init, data, phy,     0x11000,  0x1000,
+factory,  app,  factory, 0x20000,  0x100000,
+ota_0,    app,  ota_0,   0x120000, 0x100000,
+ota_1,    app,  ota_1,   0x220000, 0x100000,
